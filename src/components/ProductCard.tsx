@@ -7,7 +7,6 @@ export function ProductCard({ product, to }: { product: Product; to: string }) {
   const chain = chainById(product.chain);
   const tickers = product.constituents.slice(0, 5);
   const extra = product.constituents.length - tickers.length;
-  const up = product.change.startsWith("+");
 
   return (
     <Link to={to} className="product-card">
@@ -29,7 +28,7 @@ export function ProductCard({ product, to }: { product: Product; to: string }) {
       {tickers.length > 0 ? (
         <div className="tickers">
           {tickers.map((item) => (
-            <span key={item.symbol} className="ticker">
+            <span key={item.address} className="ticker">
               {item.symbol}
             </span>
           ))}
@@ -53,8 +52,8 @@ export function ProductCard({ product, to }: { product: Product; to: string }) {
           </b>
         </div>
         <div>
-          <span>Move</span>
-          <b className={up ? "up" : "down"}>{product.change}</b>
+          <span>Shares</span>
+          <b>{product.shares}</b>
         </div>
       </div>
     </Link>

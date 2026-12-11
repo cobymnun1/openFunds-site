@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { byTvl, chains, products } from "../data/catalog";
+import { useLiveIndex } from "../chain/IndexState";
+import { byTvl, chains } from "../data/catalog";
 import { ProductCard } from "../components/ProductCard";
 
 export function Indexes() {
@@ -11,9 +12,8 @@ export function Indexes() {
     document.title = "Indexes · openFunds";
   }, []);
 
-  const visible = byTvl(
-    products.filter((product) => product.kind === "index" && (!chain || product.chain === chain)),
-  );
+  const { status, product, error } = useLiveIndex();
+  const visible = byTvl(product && (!chain || product.chain === chain) ? [product] : []);
 
   return (
     <div className="page">
@@ -42,10 +42,20 @@ export function Indexes() {
           </button>
         ))}
       </div>
-      {visible.length === 0 ? (
+      {status === "loading" && !product ? (
+        <div className="empty">
+          <strong>Reading Base…</strong>
+          <p>StocksOnBase is the live index. Pulling the vault now.</p>
+        </div>
+      ) : status === "error" && !product ? (
+        <div className="empty">
+          <strong>Could not read the vault.</strong>
+          <p>{error}</p>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="empty">
           <strong>No index on this chain yet.</strong>
-          <p>The preview books live on the other networks.</p>
+          <p>StocksOnBase is on Base.</p>
         </div>
       ) : (
         <div className="card-grid">

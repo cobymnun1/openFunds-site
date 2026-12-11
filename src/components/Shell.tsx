@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { chainById, products } from "../data/catalog";
+import { useLiveIndex } from "../chain/IndexState";
+import { chainById } from "../data/catalog";
 import { searchDocs } from "../data/docs";
 import { BrandLogo, LogoMark } from "./Brand";
 import { IconArrow, IconDocs, IconFunds, IconHome, IconIndexes, IconSearch, IconTrade } from "./Icons";
@@ -26,6 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { openWallet } = useWallet();
+  const { product } = useLiveIndex();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState(pathname);
@@ -67,16 +69,15 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const fundHits = q
-    ? products
-        .filter((product) =>
-          [product.name, product.symbol, product.summary, product.reserve, ...product.constituents.map((item) => item.symbol)]
+  const fundHits =
+    q && product
+      ? [product].filter((item) =>
+          [item.name, item.symbol, item.summary, item.reserve, ...item.constituents.map((part) => part.symbol)]
             .join(" ")
             .toLowerCase()
             .includes(q),
         )
-        .slice(0, 5)
-    : [];
+      : [];
   const docHits = q ? searchDocs(q) : [];
 
   function go(to: string) {

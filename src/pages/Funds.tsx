@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { byTvl, chains, products } from "../data/catalog";
+import { useLiveIndex } from "../chain/IndexState";
+import { byTvl, chains } from "../data/catalog";
 import { IconArrow } from "../components/Icons";
 import { ProductCard } from "../components/ProductCard";
 
@@ -25,10 +26,11 @@ export function Funds() {
     setParams(following);
   }
 
+  const { status, product, error } = useLiveIndex();
   const visible = byTvl(
-    products.filter((product) => {
-      if (chain && product.chain !== chain) return false;
-      if (kind && product.kind !== kind) return false;
+    (product ? [product] : []).filter((item) => {
+      if (chain && item.chain !== chain) return false;
+      if (kind && item.kind !== kind) return false;
       return true;
     }),
   );
@@ -71,10 +73,20 @@ export function Funds() {
           </button>
         ))}
       </div>
-      {visible.length === 0 ? (
+      {status === "loading" && !product ? (
         <div className="empty">
-          <strong>Nothing on this filter.</strong>
-          <p>Try another chain, or clear it.</p>
+          <strong>Reading Base…</strong>
+          <p>StocksOnBase is the live fund.</p>
+        </div>
+      ) : status === "error" && !product ? (
+        <div className="empty">
+          <strong>Could not read the vault.</strong>
+          <p>{error}</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="empty">
+          <strong>Nothing live on this filter.</strong>
+          <p>StocksOnBase is the only fund on Base.</p>
           <button type="button" className="btn btn-ghost" onClick={() => select({})}>
             Show all funds
           </button>

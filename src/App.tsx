@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
+import { IndexProvider } from "./chain/IndexState";
 import { WalletProvider } from "./components/Wallet";
 import { CreateFund } from "./pages/CreateFund";
 import { Docs } from "./pages/Docs";
@@ -12,6 +13,7 @@ import { Trade } from "./pages/Trade";
 export default function App() {
   return (
     <WalletProvider>
+      <IndexProvider>
       <Shell>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -27,6 +29,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Shell>
+      </IndexProvider>
     </WalletProvider>
   );
 }

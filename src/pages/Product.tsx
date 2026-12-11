@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { chainById, formatNav, getProduct, percent, tone } from "../data/catalog";
+import { useLiveIndex } from "../chain/IndexState";
+import { chainById, formatNav, INDEX_SLUG, percent, shortAddress, tone } from "../data/catalog";
 import { Band, WeightBar } from "../components/Band";
 import { BrandLogo } from "../components/Brand";
 import { IconArrow, IconBack } from "../components/Icons";
@@ -8,7 +9,8 @@ import { IconArrow, IconBack } from "../components/Icons";
 export function ProductPage() {
   const { slug } = useParams();
   const { pathname } = useLocation();
-  const product = slug ? getProduct(slug) : undefined;
+  const { status, product: live, error } = useLiveIndex();
+  const product = slug === INDEX_SLUG ? live : null;
   const fromIndexes = pathname.startsWith("/indexes");
 
   useEffect(() => {
@@ -16,12 +18,14 @@ export function ProductPage() {
   }, [product]);
 
   if (!product) {
+    const waiting = slug === INDEX_SLUG && status === "loading";
     return (
       <div className="page">
         <div className="empty">
-          <strong>This fund isn’t in the preview.</strong>
-          <Link to="/funds" className="btn btn-ghost">
-            Back to funds
+          <strong>{waiting ? "Reading Base…" : "This fund is not live."}</strong>
+          <p>{waiting ? "Pulling StocksOnBase from the vault." : error}</p>
+          <Link to={fromIndexes ? "/indexes" : "/funds"} className="btn btn-ghost">
+            Back
           </Link>
         </div>
       </div>
@@ -29,7 +33,6 @@ export function ProductPage() {
   }
 
   const chain = chainById(product.chain);
-  const up = product.change.startsWith("+");
   const maxBps = Math.max(product.reserveRatioBps, ...product.constituents.map((item) => item.weightBps), 1);
   const barWidth = (bps: number) => `${38 + (bps / maxBps) * 62}%`;
 
@@ -71,8 +74,8 @@ export function ProductPage() {
           </b>
         </article>
         <article className="detail-stat">
-          <span>Move</span>
-          <b className={up ? "up" : "down"}>{product.change}</b>
+          <span>Shares</span>
+          <b>{product.shares}</b>
         </article>
       </div>
       <div className="split">
@@ -83,22 +86,24 @@ export function ProductPage() {
           {product.constituents.length > 0 ? (
             <div className="book">
               {product.constituents.map((item, index) => (
-                <div key={item.symbol} className="crow">
+                <div key={item.address} className="crow">
                   <i style={{ background: tone(index, product.constituents.length) }} />
                   <b>{item.symbol}</b>
+                  <span className="px">{item.price}</span>
                   <div className="crow-bar">
                     <span style={{ width: barWidth(item.weightBps) }} />
                   </div>
-                  <em>{percent(item.weightBps)}</em>
+                  <em>{item.holding}</em>
                 </div>
               ))}
               <div className="crow reserve">
                 <i />
                 <b>{product.reserve}</b>
+                <span className="px">{product.reservePrice}</span>
                 <div className="crow-bar">
                   <span style={{ width: barWidth(product.reserveRatioBps) }} />
                 </div>
-                <em>{percent(product.reserveRatioBps)}</em>
+                <em>{product.reserveHolding}</em>
               </div>
             </div>
           ) : (
@@ -108,7 +113,13 @@ export function ProductPage() {
           )}
           <div className="band-block">
             <WeightBar product={product} />
-            <Band now={product.reserveNowBps} target={product.reserveRatioBps} />
+            {product.seeded ? (
+              <Band now={product.reserveNowBps} target={product.reserveRatioBps} />
+            ) : (
+              <p className="panel-copy">
+                The vault is empty, so the reserve band has not started. Target reserve is {percent(product.reserveRatioBps)}.
+              </p>
+            )}
           </div>
         </section>
         <section className="panel">
@@ -117,22 +128,24 @@ export function ProductPage() {
           </div>
           <ul className="facts">
             <li>
+              <span>Index id</span>
+              <b>{product.indexId}</b>
+            </li>
+            <li>
               <span>Hook</span>
-              <b>Shared Uniswap v4 hook</b>
+              <b className="addr">{shortAddress(product.hook)}</b>
             </li>
             <li>
               <span>Vault</span>
-              <b>One for this fund</b>
+              <b className="addr">{shortAddress(product.vault)}</b>
             </li>
             <li>
               <span>Oracle</span>
-              <b>One for this fund</b>
+              <b className="addr">{shortAddress(product.oracle)}</b>
             </li>
             <li>
               <span>Token</span>
-              <b>
-                {product.symbol} · Base B20
-              </b>
+              <b className="addr">{shortAddress(product.token)}</b>
             </li>
             <li>
               <span>Reserve</span>

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { chainById, formatNav, formatQuote, getProduct, products } from "../data/catalog";
+import { quoteReceive } from "../chain/readIndex";
+import { useLiveIndex } from "../chain/IndexState";
+import { chainById, formatNav, INDEX_SLUG } from "../data/catalog";
 import { Band } from "../components/Band";
 import { BrandLogo } from "../components/Brand";
 import { IconSwap } from "../components/Icons";
@@ -11,41 +13,48 @@ export function Trade() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { openWallet } = useWallet();
-  const product = getProduct(slug ?? "") ?? products[1] ?? products[0];
+  const { status, product: live, error } = useLiveIndex();
+  const product = !slug || slug === INDEX_SLUG ? live : null;
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("1000");
   const [preview, setPreview] = useState(false);
 
   useEffect(() => {
-    document.title = `Trade ${product.symbol} · openFunds`;
-  }, [product.symbol]);
+    document.title = product ? `Trade ${product.symbol} · openFunds` : "Trade · openFunds";
+  }, [product]);
 
   useEffect(() => {
-    if (!slug) navigate(`/trade/${product.slug}`, { replace: true });
-  }, [slug, product.slug, navigate]);
+    if (!slug && product) navigate(`/trade/${product.slug}`, { replace: true });
+  }, [slug, product, navigate]);
 
   const parsed = Number(amount);
   const valid = Number.isFinite(parsed) && parsed > 0;
   const receive = useMemo(() => {
-    if (!valid) return 0;
-    return side === "buy" ? parsed / product.nav : parsed * product.nav;
-  }, [valid, parsed, side, product.nav]);
+    if (!product || !valid) return null;
+    return quoteReceive(product, side, amount);
+  }, [product, valid, side, amount]);
+
+  if (!product) {
+    return (
+      <div className="page">
+        <div className="empty">
+          <strong>{status === "loading" ? "Reading Base…" : "This fund is not live."}</strong>
+          <p>{status === "loading" ? "Pulling the StocksOnBase quote from the vault." : error}</p>
+        </div>
+      </div>
+    );
+  }
 
   const paySymbol = side === "buy" ? product.reserve : product.symbol;
   const receiveSymbol = side === "buy" ? product.symbol : product.reserve;
-  const balance = side === "buy" ? 25000 : 1200;
   const chain = chainById(product.chain);
+  const sellBlocked = side === "sell" && !product.seeded;
 
   function sanitize(value: string) {
     const clean = value.replace(/[^\d.]/g, "");
     const [whole, ...rest] = clean.split(".");
     if (rest.length === 0) return whole;
     return `${whole}.${rest.join("").slice(0, 4)}`;
-  }
-
-  function setPortion(portion: number) {
-    const next = Math.round(balance * portion * 100) / 100;
-    setAmount(String(next));
   }
 
   return (
@@ -57,28 +66,16 @@ export function Trade() {
         </div>
       </div>
       <div className="fund-switch" role="tablist" aria-label="Choose a fund">
-        {products.map((item) => (
-          <button
-            key={item.slug}
-            type="button"
-            className={item.slug === product.slug ? "fund-chip on" : "fund-chip"}
-            onClick={() => navigate(`/trade/${item.slug}`)}
-          >
-            <BrandLogo id={item.chain} size={18} />
-            {item.symbol}
-          </button>
-        ))}
+        <button type="button" className="fund-chip on" onClick={() => navigate(`/trade/${product.slug}`)}>
+          <BrandLogo id={product.chain} size={18} />
+          {product.symbol}
+        </button>
       </div>
       <div className="trade-grid">
         <section className="panel swap">
           <div className="swap-box">
             <div className="swap-label">
               <span>You pay</span>
-              <div className="portions">
-                <button type="button" onClick={() => setPortion(0.25)}>25%</button>
-                <button type="button" onClick={() => setPortion(0.5)}>50%</button>
-                <button type="button" onClick={() => setPortion(1)}>Max</button>
-              </div>
             </div>
             <div className="swap-row">
               <input
@@ -90,7 +87,9 @@ export function Trade() {
               />
               <span className="token-pill">{paySymbol}</span>
             </div>
-            <div className="swap-foot">Balance {balance.toLocaleString("en-US")}</div>
+            <div className="swap-foot">
+              {sellBlocked ? "No shares have been minted yet." : "Quoted from the vault on Base."}
+            </div>
           </div>
           <button
             className="flip"
@@ -108,10 +107,12 @@ export function Trade() {
               <span>You receive</span>
             </div>
             <div className="swap-row">
-              <div className="swap-input ghost">{valid ? formatQuote(receive) : "0"}</div>
+              <div className="swap-input ghost">{receive ?? "0"}</div>
               <span className="token-pill">{receiveSymbol}</span>
             </div>
-            <div className="swap-foot">NAV {formatNav(product.nav)} per share</div>
+            <div className="swap-foot">
+              {product.nav === null ? "NAV starts when the first shares mint." : `NAV ${formatNav(product.nav)} per share`}
+            </div>
           </div>
           <ul className="quote-list">
             <li>
@@ -129,8 +130,13 @@ export function Trade() {
               <b>Zero · hook settles</b>
             </li>
           </ul>
-          <button className="btn btn-primary btn-block" type="button" disabled={!valid} onClick={() => setPreview(true)}>
-            {valid ? "Preview quote" : "Enter an amount"}
+          <button
+            className="btn btn-primary btn-block"
+            type="button"
+            disabled={!valid || !receive}
+            onClick={() => setPreview(true)}
+          >
+            {sellBlocked ? "Nothing to sell yet" : valid ? "Preview quote" : "Enter an amount"}
           </button>
         </section>
         <div className="trade-side">
@@ -141,7 +147,11 @@ export function Trade() {
             <p className="panel-copy">
               {product.name} targets {product.reserve} at {Math.round(product.reserveRatioBps / 100)}% of value.
             </p>
-            <Band now={product.reserveNowBps} target={product.reserveRatioBps} />
+            {product.seeded ? (
+              <Band now={product.reserveNowBps} target={product.reserveRatioBps} />
+            ) : (
+              <p className="panel-copy">The vault is empty, so the reserve band has not started.</p>
+            )}
           </section>
           <section className="panel">
             <div className="panel-head">
@@ -158,19 +168,19 @@ export function Trade() {
       {preview ? (
         <Modal title="Quote preview" onClose={() => setPreview(false)}>
           <p className="modal-copy">
-            {product.name} on {chain.name}. This quote is local. Nothing is signed.
+            {product.name} on {chain.name}. This quote is the vault’s net asset value. Nothing is signed.
           </p>
           <ul className="facts flush">
             <li>
               <span>You pay</span>
               <b>
-                {formatQuote(parsed)} {paySymbol}
+                {amount} {paySymbol}
               </b>
             </li>
             <li>
               <span>You receive</span>
               <b>
-                {formatQuote(receive)} {receiveSymbol}
+                {receive} {receiveSymbol}
               </b>
             </li>
             <li>
